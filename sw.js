@@ -1,5 +1,5 @@
-const CACHE = 'fpl-timesheet-v19';
-const ASSETS = ['./index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js'];
+const CACHE = 'fpl-timesheet-v20';
+const ASSETS = ['./', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './screenshot-wide.png', './screenshot-narrow.png', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
@@ -10,5 +10,15 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  if (e.request.method !== 'GET') return;
+  e.respondWith((async () => {
+    const cached = await caches.match(e.request);
+    if (cached) return cached;
+    const url = new URL(e.request.url);
+    if (e.request.mode === 'navigate' || url.pathname.endsWith('/')) {
+      const page = await caches.match('./index.html');
+      if (page) return page;
+    }
+    return fetch(e.request);
+  })());
 });

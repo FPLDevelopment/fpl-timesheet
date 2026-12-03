@@ -9,7 +9,8 @@
 <link rel="icon" href="icon-192.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FPL | Bi-Weekly Time Sheet — Revision 19</title>
+<meta name="theme-color" content="#0d5235">
+<title>FPL | Bi-Weekly Time Sheet — Revision 20</title>
 <style>
 /* A — Visual theme, screen layout and printed form. Adapted from the FPL RFQ color palette. */
 :root{--primary:#0d5235;--secondary:#106742;--nav:#315e46;--ink:#292929;--muted:#58645d;--bg:#eaeaea;--border:#dadada;--soft:#edf4ef}
@@ -169,11 +170,17 @@
 }
 /* A15 — Revision 19: in-app PDF (works in iOS home-screen mode, where window.print() is ignored). */
 .pdf-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.pdf-bar button{flex:1 1 140px}
+/* A16 — Revision 20: desktop/Android install button. Hidden unless beforeinstallprompt fires.
+   Sits beside the title so it never occupies a toolbar slot on the phone. */
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.title-row h1{margin:0;flex:1 1 12rem;min-width:0}
+.install-btn{flex:none;white-space:nowrap}
+@media screen and (max-width:1100px){.install-btn{min-height:44px;font-size:15px;padding:8px 14px}}
 </style>
 </head>
 <body><main>
 <!-- B — Form layout. The columns and Friday–Thursday weeks follow IMG_1432.jpeg. -->
-<header><div class="masthead">FRANKLIN POWER &amp; LIGHT</div><h1>Bi-Weekly Time Sheet</h1></header>
+<header><div class="masthead">FRANKLIN POWER &amp; LIGHT</div><div class="title-row"><h1>Bi-Weekly Time Sheet</h1><button type="button" id="install" class="install-btn" hidden>Install app</button></div></header>
 <div class="toolbar"><button id="new">New Timesheet / Clear Form</button><button id="save">Save Timesheet</button><button id="open">Open Timesheet</button><button id="csv">Export CSV</button><button class="primary" id="print">Print / Save PDF</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 <p id="status" class="hint" role="status" aria-live="polite"></p>
 <div id="pdfBar" class="pdf-bar screen-only" hidden><button type="button" id="pdfShare">Share PDF</button><button type="button" id="pdfDownload">Download PDF</button><button type="button" id="pdfBrowserPrint">Browser print</button></div>
@@ -299,7 +306,7 @@ function render(){const ds=dates($('ending').value), calculations=rows.map(calcu
  rows.forEach((r,i)=>dayHeader(i,r,calculations[i],ds[i]));
  const draft=$('printDraft');draft.hidden=!!$('name').value.trim()&&!!ds[0]&&!warnings.length&&calculations.every(c=>c.complete);draft.textContent='DRAFT — incomplete or invalid entries may be excluded from calculated hours. Review before payroll.';$('warnings').hidden=!warnings.length;$('warnings').textContent=warnings.join(' • ');persist();return {ds,calculations,warnings};}
 /* C4 — Portable JSON data files. Imports are validated before replacing the current form. */
-function snapshot(){return {format:'FPL Biweekly Timesheet',revision:19,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
+function snapshot(){return {format:'FPL Biweekly Timesheet',revision:20,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
 // Revision 16 renamed the four daily time fields (Shift 1 IN/OUT, Shift 2 IN/OUT -> Start Time, Lunch Out, Lunch In, End Time).
 // Old rows are mapped without losing any entry: in1->start, out1->lunchOut, in2->lunchIn, out2->end.
 // A day that used only one shift (Shift 2 blank) becomes Start/End with no lunch, so its hours are unchanged;
@@ -314,7 +321,7 @@ function migrateRow(r){
  for(const k of ['in1','out1','in2','out2'])delete r[k];
  return r;}
 // Revision 01 decimal leave entries are migrated to the nearest whole minute.
-function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–19 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
+function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–20 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
 /* C4b — Per-device autosave. Stored only in this browser's localStorage (never shared); the key is namespaced because
    all GitHub Pages projects of this account share one origin. Anything stored in the older field layout is migrated by validate(). */
 const STORE='fpl-timesheet:data';
@@ -374,10 +381,15 @@ function buildPdf(){
  return doc;
 }
 function downloadPdf(){if(!lastPdf)return;const url=URL.createObjectURL(lastPdf.file);const a=document.createElement('a');a.href=url;a.download=lastPdf.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status(`PDF downloaded as ${lastPdf.name}.`);}
+function isIosDevice(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+function isStandaloneApp(){return window.matchMedia('(display-mode: standalone)').matches||!!navigator.standalone;}
+function prefersShareSheet(){return isIosDevice();}
+function updatePdfBar(){const share=$('pdfShare');if(share)share.hidden=!prefersShareSheet();}
 function sharePdf(){
- // Called directly from a tap. Falls back to download unless the user simply cancelled the share sheet.
+ // Called directly from a tap. On iPhone the PDF goes to the share sheet (Print, Save to Files, Mail, AirDrop).
+ // On desktop the PDF always downloads and Browser print is offered; status text never mentions a share sheet.
  if(!lastPdf)return;const {file,name}=lastPdf;
- if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+ if(prefersShareSheet()&&navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
   status('PDF ready - choose Print or Save to Files.');
   navigator.share({files:[file],title:name.replace(/\.pdf$/,'')}).then(()=>status('PDF ready - shared. Tap Share PDF to open the share sheet again.'),e=>{
    if(e&&e.name==='AbortError'){status('Share cancelled. Tap Share PDF to open the share sheet again.');return;}
@@ -385,11 +397,11 @@ function sharePdf(){
  }else downloadPdf();
 }
 $('print').onclick=()=>{
- try{const doc=buildPdf();const name=pdfName();lastPdf={name,file:new File([doc.output('blob')],name,{type:'application/pdf'})};$('pdfBar').hidden=false;sharePdf();}
- catch(err){console.error(err);$('pdfBar').hidden=false;status('Could not build the PDF ('+err.message+'). Use Browser print below.');}
+ try{const doc=buildPdf();const name=pdfName();lastPdf={name,file:new File([doc.output('blob')],name,{type:'application/pdf'})};$('pdfBar').hidden=false;updatePdfBar();sharePdf();}
+ catch(err){console.error(err);$('pdfBar').hidden=false;updatePdfBar();status('Could not build the PDF ('+err.message+'). Use Browser print below.');}
 };
 $('pdfShare').onclick=sharePdf;$('pdfDownload').onclick=downloadPdf;
-$('pdfBrowserPrint').onclick=()=>{render();status('Opening the browser print dialog. (Not available in some home-screen apps; use Share PDF instead.)');window.print();};
+$('pdfBrowserPrint').onclick=()=>{render();status(prefersShareSheet()?'Opening the browser print dialog. (Not available in some home-screen apps; use Share PDF instead.)':'Opening the browser print dialog.');window.print();};
 /* C6 — User actions and initialization. No network, RFID or storage service; the only library is the vendored jsPDF (Revision 19). */
 // Unchecking a populated category requires confirmation; hidden entries never affect payroll.
 $('weeks').addEventListener('change',e=>{
@@ -430,6 +442,18 @@ try{
   if('serviceWorker' in navigator){
     navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
+  // Revision 20: Chromium/Edge desktop (and Android) can install from this button.
+  // It stays hidden unless beforeinstallprompt fires, and never appears on iOS or in a standalone window.
+  (function setupInstall(){
+    const btn=$('install');if(!btn)return;
+    let deferred=null;
+    const hide=()=>{btn.hidden=true;};
+    const maybeShow=()=>{if(deferred&&!isIosDevice()&&!isStandaloneApp())btn.hidden=false;else hide();};
+    hide();
+    window.addEventListener('beforeinstallprompt',e=>{if(isIosDevice()||isStandaloneApp())return;e.preventDefault();deferred=e;maybeShow();});
+    window.addEventListener('appinstalled',()=>{deferred=null;hide();status('App installed. You can open it from your desktop or taskbar.');});
+    btn.addEventListener('click',async()=>{if(!deferred)return;hide();try{await deferred.prompt();}catch(e){}deferred=null;});
+  })();
 }catch(err){
   console.error(err);
   const statusEl=$('status');
