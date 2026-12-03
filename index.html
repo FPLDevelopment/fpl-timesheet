@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FPL | Bi-Weekly Time Sheet — Revision 17</title>
+<title>FPL | Bi-Weekly Time Sheet — Revision 18</title>
 <style>
 /* A — Visual theme, screen layout and printed form. Adapted from the FPL RFQ color palette. */
 :root{--primary:#0d5235;--secondary:#106742;--nav:#315e46;--ink:#292929;--muted:#58645d;--bg:#eaeaea;--border:#dadada;--soft:#edf4ef}
@@ -24,7 +24,7 @@
 @media screen and (max-width:1100px){
  main{padding:10px;max-width:650px} header,section{padding:14px;min-width:0} header{padding-top:0} .masthead{margin:0 -14px 12px;padding:10px 14px} h1{font-size:23px} h2{font-size:18px}
  .grid,.signatures{grid-template-columns:1fr} .summary{grid-template-columns:repeat(2,minmax(0,1fr))}
- .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .toolbar .primary{margin:0;grid-column:1/-1} button{min-height:48px;font-size:16px} input,td input,td input[type=time]{font-size:16px;min-height:48px;padding:8px;max-width:100%;text-align:left} input[type=date]{appearance:auto;-webkit-appearance:auto;min-width:0;display:block}
+ .toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .toolbar .primary{margin:0;grid-column:1/-1} button{min-height:48px;font-size:16px} input,td input,td input[type=time],input[type=date]{font-size:16px;min-height:48px;padding:8px;max-width:100%;text-align:left}
  .mobile-only{display:block} .mobile-nav{display:flex;gap:8px;margin:12px 0} .mobile-nav select{min-width:0;flex:1;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:6px;background:white;color:var(--ink)}
  .scroll{overflow:visible} table,tbody,tfoot{display:block;width:100%;min-width:0} colgroup,thead{display:none} tbody tr,tfoot tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;margin-bottom:14px;border:1px solid var(--border);border-radius:10px;background:#fafcfb;scroll-margin-top:12px}
  td{display:block;border:0;padding:0;min-width:0;text-align:left;font-size:14px} tbody td[data-col]::before,tfoot td[data-col]::before{content:attr(data-mobile-label);display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
@@ -85,8 +85,7 @@
 .time-picker input[type=hidden]{display:none}
 .time-picker select:focus-visible{outline:2px solid var(--secondary);outline-offset:1px}
 @media screen and (min-width:1101px){
- /* Give each OT time picker the complete tools width to avoid clipping. */
- .detail-row[id^=panelot] .entry-tools{grid-template-columns:minmax(0,1fr)}
+ .detail-row[id^=panelot] .entry-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media screen and (max-width:1100px){
  .time-picker{gap:6px}
@@ -159,6 +158,15 @@
  td input[type=time]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{min-width:0;max-width:100%}
 }
 .day-toggle.has-progress .ds-hrs{color:var(--muted);font-weight:600}
+/* A14 — Revision 18: same iOS overflow fix for the week-ending date input.
+   appearance:none keeps the native date picker; min-height matches the other phone fields
+   so an empty date control is not collapsed. OT Start/End use input[type=time] and inherit A13. */
+@media screen and (max-width:1100px){
+ .grid,.grid>div{min-width:0;max-width:100%}
+ #ending,input[type=date]{-webkit-appearance:none;appearance:none;box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:block;min-height:48px}
+ #ending::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-width:0}
+ #ending::-webkit-datetime-edit,input[type=date]::-webkit-datetime-edit{min-width:0;max-width:100%}
+}
 </style>
 </head>
 <body><main>
@@ -237,18 +245,7 @@ function calculate(r){const errors=[];let worked=0, intervals=[], has=WORK_TIMES
 /* C3 — Build the editable tables once, then refresh calculated cells without disrupting typing. */
 // Create one input for each value, with dedicated print-only cells for optional fields.
 // Whole-hour/minute dropdowns and mutually exclusive holiday choices.
-// Three independent dropdowns; preserve exact minutes and midnight/noon conversions.
-function timeValue(h,m,p){return h&&m!==''&&p?String(Number(h)%12+(p==='PM'?12:0)).padStart(2,'0')+':'+m:'';}
-function timePicker(k,i,label){
- const box=document.createElement('div');box.className='time-picker';box.dataset.timeKey=k;box.dataset.row=i;
- const hidden=document.createElement('input');hidden.type='hidden';hidden.id=k+i;hidden.dataset.key=k;hidden.dataset.row=i;box.append(hidden);
- const options=[['Hour',Array.from({length:12},(_,n)=>String(n+1))],['Min',Array.from({length:60},(_,n)=>String(n).padStart(2,'0'))],['AM/PM',['AM','PM']]];
- for(const [part,values] of options){const sel=document.createElement('select');sel.id=k+i+'-'+part;sel.setAttribute('aria-label',`Week ${1+Math.floor(i/7)} ${DAYS[i%7]} ${label} ${part}`);sel.add(new Option(({Hour:'Hr',Min:'Min','AM/PM':'AM/PM'})[part],''));values.forEach(v=>sel.add(new Option(v,v)));box.append(sel);}
- box.addEventListener('change',()=>{const [h,m,p]=Array.from(box.querySelectorAll('select'),x=>x.value);hidden.value=timeValue(h,m,p);hidden.dispatchEvent(new Event('input',{bubbles:true}));});return box;
-}
-function syncTimePicker(k,i){const value=$(k+i).value;const [h,m]=value?value.split(':'):['',''];$(k+i+'-Hour').value=value?String(Number(h)%12||12):'';$(k+i+'-Min').value=m;$(k+i+'-AM/PM').value=value?(Number(h)>=12?'PM':'AM'):'';}
-function partialTime(i){return TIMES.slice(4).some(k=>{const values=['Hour','Min','AM/PM'].map(p=>$(k+i+'-'+p).value);return values.some(Boolean)&&!values.every(Boolean);});}
-function field(k,i,label){if(TIMES.includes(k)&&!WORK_TIMES.includes(k))return timePicker(k,i,label);const input=document.createElement(PARTS.includes(k)?'select':'input');input.dataset.key=k;input.dataset.row=i;input.id=k+i;input.setAttribute('aria-label',`Week ${1+Math.floor(i/7)} ${DAYS[i%7]} ${label}`);if(PARTS.includes(k)){input.add(new Option('—',''));for(let n=0;n<=(k.endsWith('M')?59:24);n++)input.add(new Option(String(n),String(n)));return input;}input.type=k==='holiday'?'hidden':TIMES.includes(k)?'time':'text';if(HOURS.includes(k))input.inputMode='decimal';if(k.endsWith('omments'))input.maxLength=160;return input;}
+function field(k,i,label){const input=document.createElement(PARTS.includes(k)?'select':'input');input.dataset.key=k;input.dataset.row=i;input.id=k+i;input.setAttribute('aria-label',`Week ${1+Math.floor(i/7)} ${DAYS[i%7]} ${label}`);if(PARTS.includes(k)){input.add(new Option('—',''));for(let n=0;n<=(k.endsWith('M')?59:24);n++)input.add(new Option(String(n),String(n)));return input;}input.type=k==='holiday'?'hidden':TIMES.includes(k)?'time':'text';if(HOURS.includes(k))input.inputMode='decimal';if(k.endsWith('omments'))input.maxLength=160;return input;}
 function holidayChoices(i){const box=document.createElement('div');box.className='holiday-choices';for(const v of ['8','4']){const label=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.id='holiday'+v+'-'+i;cb.dataset.holiday=v;cb.dataset.row=i;label.append(cb,document.createTextNode(' '+v+' hrs'));box.append(label);}return box;}
 function printSpan(k,i){const span=document.createElement('span');span.className='print-value';span.id='pv'+k+i;return span;}
 /* C3b — Phone day dropdowns. Each day header is a button (aria-expanded); open state is per visit, all days start closed. */
@@ -278,17 +275,17 @@ function build(){for(let w=0;w<2;w++){const section=document.createElement('sect
  for(const [k,label] of SCREEN_COLS){const td=document.createElement('td');td.className='screen-column';td.dataset.col=k;td.dataset.mobileLabel=label;if(k==='day')td.textContent=DAYS[i%7];else if(k==='date'||k==='total')td.id=k+i;else if(GROUPS[k]){const cb=document.createElement('input');cb.type='checkbox';cb.id=k+'Enabled'+i;cb.dataset.group=k;cb.dataset.row=i;cb.setAttribute('aria-label',`Week ${w+1} ${DAYS[i%7]} ${label}`);cb.setAttribute('aria-controls','panel'+k+i);td.append(cb);}else td.append(field(k,i,td.dataset.mobileLabel));tr.append(td);}
  for(const [k] of COLS){const td=document.createElement('td');td.className='payroll-column';td.append(printSpan(k,i));tr.append(td);}$('body'+w).append(tr);
  // Each selected category occupies its own row, aligned to Comp Time on desktop.
- for(const [g,keys] of Object.entries(GROUPS)){const detail=document.createElement('tr');detail.className='detail-row day-closed';detail.id='panel'+g+i;detail.hidden=true;const indent=document.createElement('td');indent.colSpan=7;indent.className='detail-indent';detail.append(indent);const cell=document.createElement('td');cell.colSpan=SCREEN_COLS.length-7;const panel=document.createElement('div');panel.className='entry-panel';const heading=document.createElement('strong');heading.textContent=GROUP_LABELS[g];panel.append(heading);const grid=document.createElement('div');grid.className='entry-fields';const tools=document.createElement('div');tools.className='entry-tools';grid.append(tools);for(const k of keys){const label=({compH:'Hours',compM:'Minutes',ptoH:'Hours',ptoM:'Minutes',holiday:'Holiday / Other hours',otIn:'Start time',otOut:'End time',ot:'OT Hours',otComments:'OT Comments',compComments:'Comp Time Comments',ptoComments:'PTO Comments',holidayComments:'Holiday / Other Comments'})[k];const wrap=document.createElement('div');if(k.endsWith('Comments'))wrap.className='entry-comment';else if(k==='holiday')wrap.className='holiday-tool';const lab=document.createElement('label');lab.htmlFor=k+i;lab.textContent=label;wrap.append(lab,field(k,i,label));if(k==='holiday')wrap.append(holidayChoices(i));(k.endsWith('Comments')?grid:tools).append(wrap);}panel.append(grid);cell.append(panel);detail.append(cell);$('body'+w).append(detail);}}}
+ for(const [g,keys] of Object.entries(GROUPS)){const detail=document.createElement('tr');detail.className='detail-row day-closed';detail.id='panel'+g+i;detail.hidden=true;const indent=document.createElement('td');indent.colSpan=7;indent.className='detail-indent';detail.append(indent);const cell=document.createElement('td');cell.colSpan=SCREEN_COLS.length-7;const panel=document.createElement('div');panel.className='entry-panel';const heading=document.createElement('strong');heading.textContent=GROUP_LABELS[g];panel.append(heading);const grid=document.createElement('div');grid.className='entry-fields';const tools=document.createElement('div');tools.className='entry-tools';grid.append(tools);for(const k of keys){const label=({compH:'Hours',compM:'Minutes',ptoH:'Hours',ptoM:'Minutes',holiday:'Holiday / Other hours',otIn:'OT Start',otOut:'OT End',ot:'OT Hours',otComments:'OT Comments',compComments:'Comp Time Comments',ptoComments:'PTO Comments',holidayComments:'Holiday / Other Comments'})[k];const wrap=document.createElement('div');if(k.endsWith('Comments'))wrap.className='entry-comment';else if(k==='holiday')wrap.className='holiday-tool';const lab=document.createElement('label');lab.htmlFor=k+i;lab.textContent=label;wrap.append(lab,field(k,i,label));if(k==='holiday')wrap.append(holidayChoices(i));(k.endsWith('Comments')?grid:tools).append(wrap);}panel.append(grid);cell.append(panel);detail.append(cell);$('body'+w).append(detail);}}}
  $('jumpDay').replaceChildren(...rows.map((_,i)=>new Option(`Week ${1+Math.floor(i/7)} — ${DAYS[i%7]}`,String(i))));
  $('summary').innerHTML=SUM.map(k=>`<div class="metric"><span>${LABELS[k]}</span><strong id="grand-${k}">0.00</strong></div>`).join('');}
-function syncInputs(){rows.forEach((r,i)=>{KEYS.forEach(k=>{$(k+i).value=r[k];if(TIMES.includes(k)&&!WORK_TIMES.includes(k))syncTimePicker(k,i);});FLAGS.forEach(k=>$(k+i).checked=r[k]==='1');});}
+function syncInputs(){rows.forEach((r,i)=>{KEYS.forEach(k=>$(k+i).value=r[k]);FLAGS.forEach(k=>$(k+i).checked=r[k]==='1');});}
 function render(){const ds=dates($('ending').value), calculations=rows.map(calculate), warnings=[];if($('ending').value&&!ds[0])warnings.push('Week ending must be a Thursday.');if($('ending').value!==lastEnding){lastEnding=$('ending').value;const t=ds.indexOf(todayISO());if(t>=0)openDays.add(t);}
  $('range').textContent=ds[0]?`${shortDate(ds[0])} – ${shortDate(ds[13])}`:'Select the final Thursday to populate the 14 dates.';
  // Refresh both read-only date ranges after selection, import, or reset.
  $('weekDates').hidden=!ds[0];
  for(let w=0;w<2;w++){ $('weekStart'+(w+1)).value=shortDate(ds[w*7]); $('weekEnd'+(w+1)).value=shortDate(ds[w*7+6]); }
  for(let w=0;w<2;w++){$('weekrange'+w).textContent=ds[0]?`— ${shortDate(ds[w*7])} – ${shortDate(ds[w*7+6])}`:'';}
- rows.forEach((r,i)=>{const c=calculations[i];if(partialTime(i)){c.errors.push('Complete all Hour, Minute and AM/PM selections or clear them.');c.complete=false;}WORK_TIMES.forEach(k=>$(k+i).setAttribute('aria-invalid',String(!!r[k]&&parseDailyTime(r[k])===null)));const active=KEYS.some(k=>r[k]!=='');$('date'+i).textContent=shortDate(ds[i]);$('jumpDay').options[i].textContent=`Week ${1+Math.floor(i/7)} — ${DAYS[i%7]}${ds[i]?' '+shortDate(ds[i]):''}`;const work=$('work'+i);work.readOnly=c.has;work.value=c.has?(c.complete?fmt(c.work):''):r.work; const ot=$('ot'+i);ot.readOnly=c.otHas;ot.value=c.otHas?(c.otComplete?fmt(c.ot):''):r.ot;for(const [g] of Object.entries(GROUPS)){$('panel'+g+i).hidden=r[g+'Enabled']!=='1';$(g+'Enabled'+i).setAttribute('aria-expanded',String(r[g+'Enabled']==='1'));} for(const v of ['8','4'])$('holiday'+v+'-'+i).checked=r.holiday===v;
+ rows.forEach((r,i)=>{const c=calculations[i];TIMES.forEach(k=>$(k+i).setAttribute('aria-invalid',String(!!r[k]&&parseDailyTime(r[k])===null)));const active=KEYS.some(k=>r[k]!=='');$('date'+i).textContent=shortDate(ds[i]);$('jumpDay').options[i].textContent=`Week ${1+Math.floor(i/7)} — ${DAYS[i%7]}${ds[i]?' '+shortDate(ds[i]):''}`;const work=$('work'+i);work.readOnly=c.has;work.value=c.has?(c.complete?fmt(c.work):''):r.work; const ot=$('ot'+i);ot.readOnly=c.otHas;ot.value=c.otHas?(c.otComplete?fmt(c.ot):''):r.ot;for(const [g] of Object.entries(GROUPS)){$('panel'+g+i).hidden=r[g+'Enabled']!=='1';$(g+'Enabled'+i).setAttribute('aria-expanded',String(r[g+'Enabled']==='1'));} for(const v of ['8','4'])$('holiday'+v+'-'+i).checked=r.holiday===v;
  COLS.forEach(([k])=>{$('pv'+k+i).textContent=k==='day'?DAYS[i%7]:k==='date'?shortDate(ds[i]):k==='comments'?[r.comments,...Object.keys(GROUPS).map(g=>r[g+'Comments']?GROUP_LABELS[g]+': '+r[g+'Comments']:'')].filter(Boolean).join(' | '):$(k+i).value;});$('row'+i).classList.toggle('bad',hardErrors(c,r).length>0);c.errors.forEach(e=>{if(!isSoftError(e,r))warnings.push(`Week ${1+Math.floor(i/7)} ${DAYS[i%7]}: ${e}`);});});
  for(let w=0;w<2;w++)for(const [k] of COLS.slice(6))$('sum'+w+'-'+k).textContent=columnTotal(calculations.slice(w*7,w*7+7),k);
  for(let w=0;w<2;w++)for(const [k] of SCREEN_COLS.slice(6))$('screenSum'+w+'-'+k).textContent=columnTotal(calculations.slice(w*7,w*7+7),k);
@@ -296,7 +293,7 @@ function render(){const ds=dates($('ending').value), calculations=rows.map(calcu
  rows.forEach((r,i)=>dayHeader(i,r,calculations[i],ds[i]));
  const draft=$('printDraft');draft.hidden=!!$('name').value.trim()&&!!ds[0]&&!warnings.length&&calculations.every(c=>c.complete);draft.textContent='DRAFT — incomplete or invalid entries may be excluded from calculated hours. Review before payroll.';$('warnings').hidden=!warnings.length;$('warnings').textContent=warnings.join(' • ');persist();return {ds,calculations,warnings};}
 /* C4 — Portable JSON data files. Imports are validated before replacing the current form. */
-function snapshot(){return {format:'FPL Biweekly Timesheet',revision:17,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
+function snapshot(){return {format:'FPL Biweekly Timesheet',revision:18,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
 // Revision 16 renamed the four daily time fields (Shift 1 IN/OUT, Shift 2 IN/OUT -> Start Time, Lunch Out, Lunch In, End Time).
 // Old rows are mapped without losing any entry: in1->start, out1->lunchOut, in2->lunchIn, out2->end.
 // A day that used only one shift (Shift 2 blank) becomes Start/End with no lunch, so its hours are unchanged;
@@ -311,7 +308,7 @@ function migrateRow(r){
  for(const k of ['in1','out1','in2','out2'])delete r[k];
  return r;}
 // Revision 01 decimal leave entries are migrated to the nearest whole minute.
-function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–17 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
+function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–18 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
 /* C4b — Per-device autosave. Stored only in this browser's localStorage (never shared); the key is namespaced because
    all GitHub Pages projects of this account share one origin. Anything stored in the older field layout is migrated by validate(). */
 const STORE='fpl-timesheet:data';
@@ -320,7 +317,7 @@ function restore(){let raw=null;try{raw=localStorage.getItem(STORE);if(!raw)retu
 function filename(ext){return 'FPL_Timesheet_'+($('name').value.trim().replace(/[^a-zA-Z0-9_-]+/g,'_')||'Employee')+'_'+($('ending').value||'Draft')+'.'+ext;}
 function download(content,type,ext){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=filename(ext);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function confirmReplace(){return !dirty||confirm('Discard current unsaved changes?');}
-function validDraft(){if(rows.some((r,i)=>partialTime(i))){status('Complete or clear partial time selections before saving.');return false;}if($('ending').value&&!dates($('ending').value)[0]){status('Choose a Thursday for week ending.');return false;}if(rows.some(r=>HOURS.some(k=>!validHour(r[k]))||PARTS.some(k=>!validPart(k,r[k])))){status('Correct invalid hour entries before saving.');return false;}return true;}
+function validDraft(){if($('ending').value&&!dates($('ending').value)[0]){status('Choose a Thursday for week ending.');return false;}if(rows.some(r=>HOURS.some(k=>!validHour(r[k]))||PARTS.some(k=>!validPart(k,r[k])))){status('Correct invalid hour entries before saving.');return false;}return true;}
 /* C5 — Export and print. CSV formula prefixes are neutralized for spreadsheet safety. */
 function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function ready(){const result=render();if(!$('name').value.trim()||!result.ds[0]){status('Enter employee name and a valid Thursday week ending.');return null;}if(result.calculations.some(c=>!c.complete||c.errors.some(e=>!e.startsWith('Reg + OT')))){status('Correct highlighted time or hour errors before exporting or printing.');return null;}return result;}
@@ -330,7 +327,7 @@ $('print').onclick=()=>{render();status('Opening the browser print dialog. Choos
 /* C6 — User actions and initialization. No network, RFID, storage service or external libraries. */
 // Unchecking a populated category requires confirmation; hidden entries never affect payroll.
 $('weeks').addEventListener('change',e=>{
-  if(WORK_TIMES.includes(e.target.dataset.key)){
+  if(TIMES.includes(e.target.dataset.key)){
     const i=Number(e.target.dataset.row);
     // Always sync on change (iOS Safari native time picker often fires change, not input)
     if(rows[i][e.target.dataset.key]!==e.target.value){
@@ -339,7 +336,7 @@ $('weeks').addEventListener('change',e=>{
     return;
   }
   if(e.target.dataset.holiday){const i=Number(e.target.dataset.row);rows[i].holiday=e.target.checked?e.target.dataset.holiday:'';$('holiday'+i).value=rows[i].holiday;dirty=true;render();return;}
-  const g=e.target.dataset.group,i=Number(e.target.dataset.row);if(!GROUPS[g])return;const r=rows[i];if(!e.target.checked&&GROUPS[g].some(k=>r[k]!==''||(TIMES.includes(k)&&['Hour','Min','AM/PM'].some(p=>$(k+i+'-'+p).value)))){if(!confirm('Clear '+GROUP_LABELS[g]+' entries for this day?')){e.target.checked=true;return;}GROUPS[g].forEach(k=>{r[k]='';$(k+i).value='';if(TIMES.includes(k)&&!WORK_TIMES.includes(k))syncTimePicker(k,i);});}r[g+'Enabled']=e.target.checked?'1':'';dirty=true;render();
+  const g=e.target.dataset.group,i=Number(e.target.dataset.row);if(!GROUPS[g])return;const r=rows[i];if(!e.target.checked&&GROUPS[g].some(k=>r[k]!=='')){if(!confirm('Clear '+GROUP_LABELS[g]+' entries for this day?')){e.target.checked=true;return;}GROUPS[g].forEach(k=>{r[k]='';$(k+i).value='';});}r[g+'Enabled']=e.target.checked?'1':'';dirty=true;render();
 });
 $('weeks').addEventListener('input',e=>{const k=e.target.dataset.key,i=Number(e.target.dataset.row);if(!KEYS.includes(k)||!Number.isInteger(i))return;rows[i][k]=e.target.value;if(WORK_TIMES.includes(k)&&WORK_TIMES.some(t=>rows[i][t]))rows[i].work='';if(['otIn','otOut'].includes(k)&&(rows[i].otIn||rows[i].otOut))rows[i].ot='';dirty=true;render();});
 ['name','department','ending'].forEach(k=>{
