@@ -1,0 +1,9 @@
+{
+  "name": "FPL Bi-Weekly Time Sheet",
+  "short_name": "FPL Timesheet",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#eaeaea",
+  "theme_color": "#0d5235",
+  "orientation": "any"
+}
