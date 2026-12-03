@@ -1,4 +1,4 @@
-const CACHE = 'fpl-timesheet-v20';
+const CACHE = 'fpl-timesheet-v21';
 const ASSETS = ['./', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './screenshot-wide.png', './screenshot-narrow.png', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js'];
 
 self.addEventListener('install', e => {
