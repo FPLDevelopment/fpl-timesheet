@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FPL | Bi-Weekly Time Sheet — Revision 18</title>
+<title>FPL | Bi-Weekly Time Sheet — Revision 19</title>
 <style>
 /* A — Visual theme, screen layout and printed form. Adapted from the FPL RFQ color palette. */
 :root{--primary:#0d5235;--secondary:#106742;--nav:#315e46;--ink:#292929;--muted:#58645d;--bg:#eaeaea;--border:#dadada;--soft:#edf4ef}
@@ -167,6 +167,8 @@
  #ending::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-width:0}
  #ending::-webkit-datetime-edit,input[type=date]::-webkit-datetime-edit{min-width:0;max-width:100%}
 }
+/* A15 — Revision 19: in-app PDF (works in iOS home-screen mode, where window.print() is ignored). */
+.pdf-bar{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.pdf-bar button{flex:1 1 140px}
 </style>
 </head>
 <body><main>
@@ -174,6 +176,7 @@
 <header><div class="masthead">FRANKLIN POWER &amp; LIGHT</div><h1>Bi-Weekly Time Sheet</h1></header>
 <div class="toolbar"><button id="new">New Timesheet / Clear Form</button><button id="save">Save Timesheet</button><button id="open">Open Timesheet</button><button id="csv">Export CSV</button><button class="primary" id="print">Print / Save PDF</button><input id="file" type="file" accept=".json,application/json" hidden></div>
 <p id="status" class="hint" role="status" aria-live="polite"></p>
+<div id="pdfBar" class="pdf-bar screen-only" hidden><button type="button" id="pdfShare">Share PDF</button><button type="button" id="pdfDownload">Download PDF</button><button type="button" id="pdfBrowserPrint">Browser print</button></div>
 <p class="print-only" id="printDraft" hidden></p><div class="print-only print-heading"><strong>CITY OF FRANKLIN</strong><span>BIWEEKLY TIME SHEET</span></div>
 <section><h2 class="screen-only">01 — Employee information</h2><div class="grid"><div><label for="name">Employee name</label><input id="name" autocomplete="off"></div><input id="department" type="hidden" value="Power &amp; Light"><div><label for="ending">Week ending (second Thursday)</label><input id="ending" type="date"></div></div><p class="hint screen-only" id="range">Select the final Thursday to populate the 14 dates.</p>
 <!-- Calculated from the selected final Thursday; never independently edited. -->
@@ -186,7 +189,10 @@
 <section><h2 class="screen-only">04 — Employee signature and approval</h2><div class="signatures"><div><label>Employee signature</label><div class="signature-line"></div></div><div><label>Date</label><div class="signature-line"></div></div><div><label>Approval</label><div class="signature-line"></div></div></div><p class="hint screen-only">Signature and approval lines are intended for signing after printing; this file does not provide authenticated digital signatures.</p></section>
 <!-- B2 — Standalone reference calculator; excluded from payroll printout. -->
 <section class="screen-only"><h2>05 - Calculators</h2><h3>Minutes to decimal hours</h3><div class="calculator"><div><label for="calcMinutes">Minutes</label><input id="calcMinutes" type="number" min="0" step="1" placeholder="Enter minutes"></div><div><label for="calcResult">Decimal hours</label><output id="calcResult" for="calcMinutes">—</output></div></div><p class="hint">Minutes ÷ 60, rounded to two decimal places for display only. This calculator does not change the timesheet.</p></section>
-</main><script>
+</main>
+<!-- Revision 19: PDF libraries are vendored (MIT) and precached so the PDF works offline. -->
+<script src="vendor/jspdf.umd.min.js"></script><script src="vendor/jspdf.plugin.autotable.min.js"></script>
+<script>
 'use strict';
 /* C1 — Data definitions. Change labels here to adapt the form without changing its layout. */
 const $=id=>document.getElementById(id);
@@ -293,7 +299,7 @@ function render(){const ds=dates($('ending').value), calculations=rows.map(calcu
  rows.forEach((r,i)=>dayHeader(i,r,calculations[i],ds[i]));
  const draft=$('printDraft');draft.hidden=!!$('name').value.trim()&&!!ds[0]&&!warnings.length&&calculations.every(c=>c.complete);draft.textContent='DRAFT — incomplete or invalid entries may be excluded from calculated hours. Review before payroll.';$('warnings').hidden=!warnings.length;$('warnings').textContent=warnings.join(' • ');persist();return {ds,calculations,warnings};}
 /* C4 — Portable JSON data files. Imports are validated before replacing the current form. */
-function snapshot(){return {format:'FPL Biweekly Timesheet',revision:18,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
+function snapshot(){return {format:'FPL Biweekly Timesheet',revision:19,name:$('name').value,department:$('department').value,ending:$('ending').value,rows:rows.map(r=>({...r}))};}
 // Revision 16 renamed the four daily time fields (Shift 1 IN/OUT, Shift 2 IN/OUT -> Start Time, Lunch Out, Lunch In, End Time).
 // Old rows are mapped without losing any entry: in1->start, out1->lunchOut, in2->lunchIn, out2->end.
 // A day that used only one shift (Shift 2 blank) becomes Start/End with no lunch, so its hours are unchanged;
@@ -308,7 +314,7 @@ function migrateRow(r){
  for(const k of ['in1','out1','in2','out2'])delete r[k];
  return r;}
 // Revision 01 decimal leave entries are migrated to the nearest whole minute.
-function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–18 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
+function validate(data){if(!data||data.format!=='FPL Biweekly Timesheet'||![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].includes(data.revision)||!['name','department','ending'].every(k=>typeof data[k]==='string')||(data.ending&&!dates(data.ending)[0])||!Array.isArray(data.rows)||data.rows.length!==14)throw Error('Not a valid Revision 01–19 timesheet.');return data.rows.map(original=>{if(!original)throw Error('Missing daily fields.');const r=migrateRow({...original});if(data.revision===1){for(const k of ['comp','pto']){if(typeof r[k]!=='string'||!validHour(r[k]))throw Error('Invalid legacy leave hours.');const m=Math.round(number(r[k])*60);r[k+'H']=r[k]===''?'':String(Math.floor(m/60));r[k+'M']=r[k]===''?'':String(m%60);}r.otIn='';r.otOut='';}if(data.revision<5){for(const g of ['comp','pto','holiday'])r[g+'Comments']='';if(r.holiday&&!['4','8'].includes(r.holiday)&&Number(r.holiday)!==0){throw Error('Legacy Holiday / Other entry must be 4 or 8 hours; edit it in the earlier revision before importing.');}r.holiday=Number(r.holiday)===0?'':String(Number(r.holiday));}if(data.revision<4){r.otComments='';for(const [g,keys] of Object.entries(GROUPS))r[g+'Enabled']=keys.some(k=>r[k])?'1':'';}if(!FLAGS.every(k=>['','1'].includes(r[k]))||Object.entries(GROUPS).some(([g,keys])=>r[g+'Enabled']!=='1'&&keys.some(k=>r[k])))throw Error('Invalid optional category state.');if(!KEYS.every(k=>typeof r[k]==='string'))throw Error('Missing daily fields.');if(!TIMES.every(k=>data.revision===11&&WORK_TIMES.includes(k)?r[k].length<=16&&!/[\r\n]/.test(r[k]):r[k]===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k]))||!HOURS.every(k=>validHour(r[k]))||!PARTS.every(k=>validPart(k,r[k]))||KEYS.some(k=>k.endsWith('omments')&&r[k].length>160)||!['','4','8'].includes(r.holiday))throw Error('Invalid daily time or hours.');if(data.revision===11){for(const k of WORK_TIMES){if(!r[k])continue;const m=parseDailyTime(r[k]);if(m===null)throw Error("Correct invalid typed times in the Revision 11 file before importing.");r[k]=String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}}return Object.fromEntries([...KEYS,...FLAGS].map(k=>[k,r[k]]));});}
 /* C4b — Per-device autosave. Stored only in this browser's localStorage (never shared); the key is namespaced because
    all GitHub Pages projects of this account share one origin. Anything stored in the older field layout is migrated by validate(). */
 const STORE='fpl-timesheet:data';
@@ -323,8 +329,68 @@ function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return
 function ready(){const result=render();if(!$('name').value.trim()||!result.ds[0]){status('Enter employee name and a valid Thursday week ending.');return null;}if(result.calculations.some(c=>!c.complete||c.errors.some(e=>!e.startsWith('Reg + OT')))){status('Correct highlighted time or hour errors before exporting or printing.');return null;}return result;}
 $('csv').onclick=()=>{const result=ready();if(!result)return;const lines=[['Employee','Department','Week Ending','Week',...COLS.map(c=>c[1]),'Comp Time Comments','PTO Comments','Holiday / Other Comments','OT Comments']];const prefix=[$('name').value,$('department').value,$('ending').value];rows.forEach((r,i)=>{const c=result.calculations[i];lines.push([...prefix,1+Math.floor(i/7),...COLS.map(([k])=>k==='day'?DAYS[i%7]:k==='date'?result.ds[i]:k==='work'?fmt(c.work):k==='total'?fmt(c.total):k==='ot'?fmt(c.ot):r[k]),r.compComments,r.ptoComments,r.holidayComments,r.otComments]);});for(let w=0;w<3;w++){const cs=w===2?result.calculations:result.calculations.slice(w*7,w*7+7);lines.push([...prefix,w===2?'Biweekly totals':`Week ${w+1} totals`,...COLS.map(([k])=>columnTotal(cs,k)),'','','','']);}download('\ufeff'+lines.map(l=>l.map(csvCell).join(',')).join('\r\n'),'text/csv;charset=utf-8','csv');status('CSV export requested.');};
 // Printing is always available, including blank and partially completed forms.
-$('print').onclick=()=>{render();status('Opening the browser print dialog. Choose Save as PDF if desired.');window.print();};
-/* C6 — User actions and initialization. No network, RFID, storage service or external libraries. */
+/* C5b — Revision 19: the button builds a vector PDF in the app. iOS home-screen apps ignore window.print(), so the PDF
+   goes to the share sheet (Print, Save to Files, Mail, AirDrop) when the device can share files, otherwise it downloads.
+   jsPDF is synchronous, so navigator.share() still runs inside the tap's user gesture. */
+let lastPdf=null;
+const L1=s=>String(s??'').replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/[^\x20-\x7E\xA0-\xFF]/g,'?');
+function pdfName(){const n=$('name').value.trim().replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'Employee';const e=/^\d{4}-\d{2}-\d{2}$/.test($('ending').value)?$('ending').value:'Draft';return `FPL-Timesheet-${n}-${e}.pdf`;}
+function buildPdf(){
+ const result=render();const ds=result.ds;
+ const jsPDF=window.jspdf&&window.jspdf.jsPDF;if(!jsPDF||!jsPDF.API.autoTable)throw Error('PDF library not loaded');
+ const doc=new jsPDF({orientation:'landscape',unit:'pt',format:'letter'});
+ const M=28,W=doc.internal.pageSize.getWidth(),green=[13,82,53];
+ doc.setProperties({title:'FPL Bi-Weekly Time Sheet - '+($('name').value.trim()||'Employee'),subject:'Week ending '+($('ending').value||'(not set)'),creator:'FPL Timesheet'});
+ doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(0);doc.text('CITY OF FRANKLIN',M,M+10);
+ doc.setFontSize(12);doc.text('BIWEEKLY TIME SHEET',W-M,M+10,{align:'right'});
+ doc.setDrawColor(120);doc.setLineWidth(.6);doc.line(M,M+16,W-M,M+16);
+ let y=M+34;
+ doc.setFontSize(8);doc.setFont('helvetica','bold');doc.text('Employee name',M,y);doc.text('Week ending (second Thursday)',W*0.62,y);
+ doc.setFont('helvetica','normal');doc.setFontSize(11);
+ doc.text(L1($('name').value.trim()),M,y+14);doc.text(ds[0]?shortDate($('ending').value):'',W*0.62,y+14);
+ doc.line(M,y+18,W*0.55,y+18);doc.line(W*0.62,y+18,W-M,y+18);
+ doc.setFontSize(8);doc.setTextColor(88,100,93);
+ doc.text('Department: '+L1($('department').value)+(ds[0]?'      Pay period: '+shortDate(ds[0])+' - '+shortDate(ds[13]):''),M,y+30);
+ doc.setTextColor(0);y+=40;
+ if(!$('printDraft').hidden){doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(139,76,11);doc.text('DRAFT - incomplete or invalid entries may be excluded from calculated hours. Review before payroll.',M,y);doc.setTextColor(0);y+=9;}
+ const widths=[50,54,38,38,38,38,36,30,30,28,28,38,38,38,34];const used=widths.reduce((a,b)=>a+b,0);
+ const colStyles={};widths.forEach((w,i)=>colStyles[i]={cellWidth:w});colStyles[15]={cellWidth:W-2*M-used,halign:'left'};colStyles[0]={cellWidth:50,halign:'left'};
+ for(let w=0;w<2;w++){
+  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...green);
+  doc.text(ds[0]?`Week ${w+1}  -  ${shortDate(ds[w*7])} to ${shortDate(ds[w*7+6])}`:`Week ${w+1}`,M,y+8);doc.setTextColor(0);
+  const body=[];for(let i=w*7;i<w*7+7;i++)body.push(COLS.map(([k])=>L1($('pv'+k+i).textContent)));
+  const foot=[[{content:'Week totals',colSpan:6,styles:{halign:'left'}},...COLS.slice(6).map(([k])=>L1($('sum'+w+'-'+k).textContent))]];
+  doc.autoTable({startY:y+12,margin:{left:M,right:M},head:[COLS.map(c=>c[1])],body,foot,showFoot:'lastPage',theme:'grid',tableWidth:W-2*M,
+   styles:{font:'helvetica',fontSize:7.5,cellPadding:{top:3.2,bottom:3.2,left:2,right:2},lineColor:[119,119,119],lineWidth:.5,textColor:0,halign:'center',valign:'middle',overflow:'linebreak',minCellHeight:15},
+   headStyles:{fillColor:[238,238,238],textColor:0,fontStyle:'bold',fontSize:6.5,lineWidth:.5},footStyles:{fillColor:[238,238,238],textColor:0,fontStyle:'bold'},columnStyles:colStyles});
+  y=doc.lastAutoTable.finalY+10;
+ }
+ doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...green);doc.text('Biweekly total hours',M,y+8);doc.setTextColor(0);
+ doc.autoTable({startY:y+12,margin:{left:M,right:M},head:[SUM.map(k=>LABELS[k])],body:[SUM.map(k=>$('grand-'+k).textContent)],theme:'grid',tableWidth:W-2*M,
+  styles:{font:'helvetica',fontSize:10,fontStyle:'bold',lineColor:[119,119,119],lineWidth:.5,textColor:0,halign:'center',cellPadding:3},headStyles:{fillColor:[255,255,255],textColor:0,fontSize:7.5,fontStyle:'normal'}});
+ y=doc.lastAutoTable.finalY+30;
+ const sw=(W-2*M-2*24)/3;doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setLineWidth(.6);
+ ['Employee signature','Date','Approval'].forEach((t,i)=>{const x=M+i*(sw+24);doc.line(x,y,x+sw,y);doc.text(t,x,y+10);});
+ return doc;
+}
+function downloadPdf(){if(!lastPdf)return;const url=URL.createObjectURL(lastPdf.file);const a=document.createElement('a');a.href=url;a.download=lastPdf.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status(`PDF downloaded as ${lastPdf.name}.`);}
+function sharePdf(){
+ // Called directly from a tap. Falls back to download unless the user simply cancelled the share sheet.
+ if(!lastPdf)return;const {file,name}=lastPdf;
+ if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]})){
+  status('PDF ready - choose Print or Save to Files.');
+  navigator.share({files:[file],title:name.replace(/\.pdf$/,'')}).then(()=>status('PDF ready - shared. Tap Share PDF to open the share sheet again.'),e=>{
+   if(e&&e.name==='AbortError'){status('Share cancelled. Tap Share PDF to open the share sheet again.');return;}
+   downloadPdf();});
+ }else downloadPdf();
+}
+$('print').onclick=()=>{
+ try{const doc=buildPdf();const name=pdfName();lastPdf={name,file:new File([doc.output('blob')],name,{type:'application/pdf'})};$('pdfBar').hidden=false;sharePdf();}
+ catch(err){console.error(err);$('pdfBar').hidden=false;status('Could not build the PDF ('+err.message+'). Use Browser print below.');}
+};
+$('pdfShare').onclick=sharePdf;$('pdfDownload').onclick=downloadPdf;
+$('pdfBrowserPrint').onclick=()=>{render();status('Opening the browser print dialog. (Not available in some home-screen apps; use Share PDF instead.)');window.print();};
+/* C6 — User actions and initialization. No network, RFID or storage service; the only library is the vendored jsPDF (Revision 19). */
 // Unchecking a populated category requires confirmation; hidden entries never affect payroll.
 $('weeks').addEventListener('change',e=>{
   if(TIMES.includes(e.target.dataset.key)){

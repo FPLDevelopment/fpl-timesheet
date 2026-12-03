@@ -1,5 +1,5 @@
-const CACHE = 'fpl-timesheet-v18';
-const ASSETS = ['./index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'fpl-timesheet-v19';
+const ASSETS = ['./index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
