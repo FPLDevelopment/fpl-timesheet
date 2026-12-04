@@ -1,4 +1,4 @@
-const CACHE = 'fpl-timesheet-v36';
+const CACHE = 'fpl-timesheet-v37';
 const ASSETS = ['./', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './screenshot-wide.png', './screenshot-narrow.png', './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js', './vendor/DancingScript.ttf'];
 
 self.addEventListener('install', e => {
@@ -6,7 +6,9 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  // Only delete this app's old caches. Other apps on the same origin
+  // (for example FPL Training's fpl-training-* caches) must be left alone.
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('fpl-timesheet-') && k !== CACHE).map(k => caches.delete(k)))));
 });
 
 self.addEventListener('fetch', e => {
